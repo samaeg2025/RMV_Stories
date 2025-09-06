@@ -1,0 +1,12 @@
+{
+    "theme": "light",
+    "primaryColor": "#4f46e5",
+    "secondaryColor": "#ec4899",
+    "titleFontSize": "2.25rem",
+    "titleColor": "#111827",
+    "bodyFontSize": "1.125rem",
+    "bodyColor": "#374151",
+    "arabicFont": "font-arabic-1",
+    "englishFont": "font-english-1",
+    "generalAIInstruction": "You are a master storyteller. Create compelling and dramatic narratives."
+}

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RMV Stories Website</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&family=Changa:wght@400;700&family=Lateef:wght@400;700&family=Noto+Kufi+Arabic:wght@400;700&family=Roboto:wght@400;700&family=Open+Sans:wght@400;700&family=Montserrat:wght@400;700&family=Lato:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+      /* This is where font definitions would go if loaded from static files */
+      /* For this example, we use Google Fonts linked above */
+      .font-arabic-1 { font-family: 'Cairo', sans-serif; }
+      .font-arabic-2 { font-family: 'Changa', sans-serif; }
+      .font-arabic-3 { font-family: 'Lateef', serif; }
+      .font-arabic-4 { font-family: 'Noto Kufi Arabic', sans-serif; }
+      
+      .font-english-1 { font-family: 'Roboto', sans-serif; }
+      .font-english-2 { font-family: 'Open Sans', sans-serif; }
+      .font-english-3 { font-family: 'Montserrat', sans-serif; }
+      .font-english-4 { font-family: 'Lato', sans-serif; }
+    </style>
+  <script type="importmap">
+{
+  "imports": {
+    "react-router-dom": "https://esm.sh/react-router-dom@6.24.1",
+    "react": "https://esm.sh/react@18.2.0",
+    "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+    "react-dom/": "https://esm.sh/react-dom@^19.1.1/",
+    "react/": "https://esm.sh/react@^19.1.1/"
+  }
+}
+</script>
+<!-- Add Babel Standalone to transpile JSX/TSX in the browser -->
+<script src="https://unpkg.com/@babel/standalone@7.24.8/babel.min.js"></script>
+</head>
+  <body>
+    <div id="root"></div>
+    <!-- 
+      Change script type to text/babel to enable in-browser compilation.
+      - data-presets tells Babel how to compile (for React and TypeScript).
+      - data-type="module" ensures the compiled code is an ES module, allowing it to use imports.
+    -->
+    <script type="text/babel" data-type="module" data-presets="react,typescript" src="/index.tsx"></script>
+  </body>
+</html>

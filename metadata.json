@@ -1,0 +1,5 @@
+{
+  "name": "RMV Stories Website",
+  "description": "A web application to manage and display stories, featuring character profiles, image management, a wrestling match simulator with AI integration, and extensive user customization.",
+  "requestFramePermissions": []
+}
