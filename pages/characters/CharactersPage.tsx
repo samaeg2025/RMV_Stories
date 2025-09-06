@@ -128,12 +128,16 @@ const CharacterCard: React.FC<CardProps> = ({ character, onOpen, onEdit, onDelet
 
 const CharactersPage: React.FC = () => {
   const navigate = useNavigate();
-  const { characters, deleteCharacter } = useData();
+  const { characters, deleteCharacter, ready } = useData();
 
   const roster = useMemo(
     () => [...characters].sort((a, b) => (a.nameEn || "").localeCompare(b.nameEn || "")),
     [characters]
   );
+
+  if (!ready) {
+    return <div className="p-8 text-center">Loading...</div>;
+  }
 
   return (
     <div className="max-w-6xl mx-auto p-8">

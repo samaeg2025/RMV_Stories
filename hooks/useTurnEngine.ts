@@ -145,7 +145,7 @@ export function useTurnEngine(
   wrestlers: T.Character[],
   cb: EngineCallbacks = {}
 ): Engine {
-  const { moves } = useData();
+  const moves: T.Move[] = []; // TODO: fetch moves from API
 
   // Indexed list and per-wrestler kits
   const movesById = useMemo(() => indexMoves(moves || []), [moves]);
@@ -470,6 +470,6 @@ export function useTurnEngine(
     pause,
     setSpeed,
     chooseMove,
-    moves, // expose all moves for pages to map ids → defs
+    moves: [], // expose all moves for pages to map ids → defs
   };
 }

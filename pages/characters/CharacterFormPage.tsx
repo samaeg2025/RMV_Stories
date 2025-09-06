@@ -16,21 +16,50 @@ const fileToBase64 = (file: File): Promise<string> => {
 const CharacterFormPage = () => {
     const { id } = useParams();
     const navigate = useNavigate();
-    const { characters, addCharacter, updateCharacter } = useData();
-    const isEditing = !!id;
-    const charToEdit = isEditing ? characters.find(c => c.id === id) : null;
+    const { getCharacter, addCharacter, updateCharacter } = useData();
+    const [isEditing, setIsEditing] = useState(false);
+    const [charToEdit, setCharToEdit] = useState<T.Character | null>(null);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        if (id) {
+            setIsEditing(true);
+            getCharacter(id).then(c => {
+                setCharToEdit(c || null);
+                setLoading(false);
+            });
+        } else {
+            setLoading(false);
+        }
+    }, [id, getCharacter]);
 
     const [formState, setFormState] = useState({
-        nameEn: charToEdit?.nameEn || '',
-        nameAr: charToEdit?.nameAr || '',
-        description: charToEdit?.description || '',
-        defaultImage: charToEdit?.defaultImage || '',
-        additionalImages: charToEdit?.additionalImages || [],
-        partner: charToEdit?.partner || '',
-        enemy: charToEdit?.enemy || '',
-        rank: charToEdit?.rank || 0,
-        power: charToEdit?.power || 50,
+        nameEn: '',
+        nameAr: '',
+        description: '',
+        defaultImage: '',
+        additionalImages: [],
+        partner: '',
+        enemy: '',
+        rank: 0,
+        power: 50,
     });
+
+    useEffect(() => {
+        if (charToEdit) {
+            setFormState({
+                nameEn: charToEdit.nameEn || '',
+                nameAr: (charToEdit as any).nameAr || '',
+                description: (charToEdit as any).description || '',
+                defaultImage: charToEdit.defaultImage || '',
+                additionalImages: (charToEdit as any).additionalImages || [],
+                partner: (charToEdit as any).partner || '',
+                enemy: (charToEdit as any).enemy || '',
+                rank: (charToEdit as any).rank || 0,
+                power: charToEdit.power || 50,
+            });
+        }
+    }, [charToEdit]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
@@ -78,6 +107,10 @@ const CharacterFormPage = () => {
             });
         }
     };
+
+    if (loading) {
+        return <div className="p-8 text-center">Loading...</div>;
+    }
 
     return (
         <div className="max-w-4xl mx-auto p-8">

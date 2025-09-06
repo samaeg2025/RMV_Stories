@@ -1,5 +1,5 @@
 // rmv-stories/pages/characters/CharacterEditPage.tsx
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import * as Common from "../../components/common";
 import CharacterGalleryCard from "../../components/characters/CharacterGalleryCard";
@@ -10,7 +10,6 @@ import * as T from "../../types";
 
 const CAPS = { ATTACK: 5, DEFENSE: 5, FINISHER: 3, UTILITY: 2 } as const;
 const CATS: T.MoveCategory[] = ["ATTACK", "DEFENSE", "FINISHER", "UTILITY"];
-const newId = () => `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 const safeStr = (s?: string | null) => (typeof s === "string" && s.trim() ? s.trim() : "");
 const safeArr = <A,>(a?: A[] | null): A[] => (Array.isArray(a) ? a : []);
 const normalizeCat = (raw: any): T.MoveCategory => {
@@ -48,68 +47,58 @@ const Badge: React.FC<{ children: React.ReactNode; tone?: "default" | "ok" | "wa
 const CharacterEditPage: React.FC = () => {
   const { id } = useParams(); // "new" or existing id
   const navigate = useNavigate();
-  const { characters, moves, addCharacter, updateCharacter, settings } = useData();
+  const { getCharacter, addCharacter, updateCharacter } = useData();
+  const [current, setCurrent] = useState<T.Character | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const isNew = !id || id === "new";
-  const current = useMemo(() => (isNew ? null : characters.find((c) => c.id === id) || null), [characters, id, isNew]);
+
+  useEffect(() => {
+    if (isNew) {
+      setLoading(false);
+    } else if (id) {
+      getCharacter(id).then((c) => {
+        setCurrent(c || null);
+        setLoading(false);
+      });
+    }
+  }, [id, isNew, getCharacter]);
+
 
   // ----- form state (safe defaults) -----
-  const [nameEn, setNameEn] = useState<string>(current?.nameEn || "New Wrestler");
-  const [nameAr, setNameAr] = useState<string>((current as any)?.nameAr || "");
-  const [money, setMoney] = useState<number>((current as any)?.money ?? 0);
-  const [power, setPower] = useState<number>(current?.power ?? 50);
+  const [nameEn, setNameEn] = useState<string>("New Wrestler");
+  const [nameAr, setNameAr] = useState<string>("");
+  const [money, setMoney] = useState<number>(0);
+  const [power, setPower] = useState<number>(50);
 
-  const [defaultImage, setDefaultImage] = useState<string>(safeStr(current?.defaultImage) || "");
-  const [images, setImages] = useState<string[]>(safeArr(current?.images));
+  const [defaultImage, setDefaultImage] = useState<string>("");
+  const [images, setImages] = useState<string[]>([]);
   const [newImgUrl, setNewImgUrl] = useState("");
 
-  const initialLoadout = current?.loadout || {
-    attackIds: [],
-    defenseIds: [],
-    finisherIds: [],
-    utilityIds: [],
-  };
+  const [attackIds, setAttackIds] = useState<string[]>([]);
+  const [defenseIds, setDefenseIds] = useState<string[]>([]);
+  const [finisherIds, setFinisherIds] = useState<string[]>([]);
+  const [utilityIds, setUtilityIds] = useState<string[]>([]);
 
-  const [attackIds, setAttackIds] = useState<string[]>(safeArr(initialLoadout.attackIds));
-  const [defenseIds, setDefenseIds] = useState<string[]>(safeArr(initialLoadout.defenseIds));
-  const [finisherIds, setFinisherIds] = useState<string[]>(safeArr(initialLoadout.finisherIds));
-  const [utilityIds, setUtilityIds] = useState<string[]>(safeArr(initialLoadout.utilityIds));
+  useEffect(() => {
+    if (current) {
+      setNameEn(current.nameEn);
+      setNameAr((current as any).nameAr || "");
+      setMoney((current as any).money ?? 0);
+      setPower(current.power ?? 50);
+      setDefaultImage(safeStr(current.defaultImage) || "");
+      setImages(safeArr(current.images as any));
+      const loadout = current.loadout || { attackIds: [], defenseIds: [], finisherIds: [], utilityIds: [] };
+      setAttackIds(safeArr(loadout.attackIds));
+      setDefenseIds(safeArr(loadout.defenseIds));
+      setFinisherIds(safeArr(loadout.finisherIds));
+      setUtilityIds(safeArr(loadout.utilityIds));
+    }
+  }, [current]);
 
-  const [tab, setTab] = useState<T.MoveCategory>("ATTACK");
-  const [query, setQuery] = useState("");
 
   const defaultFileRef = useRef<HTMLInputElement | null>(null);
   const galleryFileRef = useRef<HTMLInputElement | null>(null);
-
-  // ----- derived -----
-  const meta: Record<string, any> = (settings as any)?.moveMeta || {};
-
-  const byCat = useMemo(() => {
-    const map: Record<T.MoveCategory, T.Move[]> = {
-      ATTACK: [],
-      DEFENSE: [],
-      FINISHER: [],
-      UTILITY: [],
-    };
-    for (const mv of safeArr(moves)) {
-      const cat = normalizeCat(mv?.category);
-      map[cat].push(mv);
-    }
-    CATS.forEach((k) => map[k].sort((a, b) => (a?.name || "").localeCompare(b?.name || "")));
-    return map;
-  }, [moves]);
-
-  const selectedSet = useMemo(
-    () => new Set<string>([...attackIds, ...defenseIds, ...finisherIds, ...utilityIds]),
-    [attackIds, defenseIds, finisherIds, utilityIds]
-  );
-
-  const filtered = useMemo(() => {
-    const list = byCat[tab] || [];
-    if (!query.trim()) return list;
-    const q = query.toLowerCase();
-    return list.filter((mv) => (mv?.name || "").toLowerCase().includes(q));
-  }, [byCat, tab, query]);
 
   // ----- image handlers -----
   const onUploadDefault = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -137,52 +126,10 @@ const CharacterEditPage: React.FC = () => {
 
   const removeImage = (i: number) => setImages((prev) => safeArr(prev).filter((_, idx) => idx !== i));
 
-  // ----- loadout ops -----
-  const addMoveToLoadout = (mv: T.Move) => {
-    const id = mv.id;
-    if (selectedSet.has(id)) return;
-    const cat = normalizeCat(mv.category);
-    if (cat === "ATTACK" && attackIds.length < CAPS.ATTACK) setAttackIds((p) => [...p, id]);
-    else if (cat === "DEFENSE" && defenseIds.length < CAPS.DEFENSE) setDefenseIds((p) => [...p, id]);
-    else if (cat === "FINISHER" && finisherIds.length < CAPS.FINISHER) setFinisherIds((p) => [...p, id]);
-    else if (cat === "UTILITY" && utilityIds.length < CAPS.UTILITY) setUtilityIds((p) => [...p, id]);
-  };
-
-  const removeMoveFromLoadout = (id: string) => {
-    setAttackIds((p) => p.filter((x) => x !== id));
-    setDefenseIds((p) => p.filter((x) => x !== id));
-    setFinisherIds((p) => p.filter((x) => x !== id));
-    setUtilityIds((p) => p.filter((x) => x !== id));
-  };
-
-  const randomizeCategory = (cat: T.MoveCategory) => {
-    const pool = byCat[cat] || [];
-    const cap = CAPS[cat as keyof typeof CAPS] as number;
-    const ids = new Set<string>();
-    // simple random sample without duplicates
-    for (let i = 0; i < 2000 && ids.size < Math.min(cap, pool.length); i++) {
-      const mv = pool[Math.floor(Math.random() * pool.length)];
-      if (!mv) break;
-      ids.add(mv.id);
-    }
-    const picked = Array.from(ids);
-    if (cat === "ATTACK") setAttackIds(picked);
-    else if (cat === "DEFENSE") setDefenseIds(picked);
-    else if (cat === "FINISHER") setFinisherIds(picked);
-    else setUtilityIds(picked);
-  };
-
-  const randomizeAll = () => {
-    randomizeCategory("ATTACK");
-    randomizeCategory("DEFENSE");
-    randomizeCategory("FINISHER");
-    randomizeCategory("UTILITY");
-  };
-
   // ----- save -----
   const onSave = async () => {
-    const payload: T.Character = {
-      id: current?.id || newId(),
+    const payload: Partial<T.Character> = {
+      id: current?.id,
       nameEn: safeStr(nameEn) || "New Wrestler",
       nameAr: safeStr(nameAr) || undefined,
       money: Math.max(0, Math.floor(Number.isFinite(money) ? Number(money) : 0)),
@@ -197,22 +144,22 @@ const CharacterEditPage: React.FC = () => {
       },
       matchesWon: current?.matchesWon ?? 0,
       matchesLost: current?.matchesLost ?? 0,
-      createdAt: current?.createdAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: current?.createdAt,
     };
 
     if (isNew || !current) {
-      await addCharacter(payload);
-      navigate(`/characters/${payload.id}`);
+      const newChar = await addCharacter(payload as T.Character);
+      navigate(`/characters/${newChar.id}`);
     } else {
-      await updateCharacter(payload);
-      navigate(`/characters/${payload.id}`);
+      await updateCharacter({ ...current, ...payload });
+      navigate(`/characters/${current.id}`);
     }
   };
 
   const title = isNew ? "Create Character" : `Edit ${current?.nameEn}`;
-  const capFor = (k: T.MoveCategory) =>
-    k === "ATTACK" ? attackIds.length : k === "DEFENSE" ? defenseIds.length : k === "FINISHER" ? finisherIds.length : utilityIds.length;
+
+  if (loading) return <div className="p-8 text-center">Loading...</div>;
+
 
   return (
     <div className="max-w-7xl mx-auto p-8">
@@ -224,9 +171,6 @@ const CharacterEditPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <Common.Button variant="secondary" onClick={() => navigate("/characters")}>
             Back to Characters
-          </Common.Button>
-          <Common.Button variant="ghost" onClick={() => navigate("/moves")}>
-            Manage Moves
           </Common.Button>
           <Common.Button onClick={onSave}>Save</Common.Button>
         </div>
@@ -384,128 +328,13 @@ const CharacterEditPage: React.FC = () => {
             <div className="flex items-center justify-between">
               <SectionLabel>Move Loadout</SectionLabel>
               <div className="flex items-center gap-2">
-                <Common.Button size="sm" variant="secondary" onClick={randomizeAll}>
-                  Randomize All
-                </Common.Button>
                 <Common.Button size="sm" onClick={onSave}>
                   Save
                 </Common.Button>
               </div>
             </div>
-
-            {/* Tabs */}
-            <div className="mt-3 border-b border-gray-200 dark:border-gray-800">
-              {CATS.map((t) => {
-                const sel = tab === t;
-                const count = capFor(t);
-                const cap = CAPS[t];
-                const tone = count >= cap ? "warn" : "ok";
-                return (
-                  <button
-                    key={t}
-                    onClick={() => setTab(t)}
-                    className={`px-3 py-2 -mb-px text-sm font-semibold ${
-                      sel
-                        ? "border-b-2 border-indigo-600 text-indigo-600"
-                        : "text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-                    }`}
-                  >
-                    {t} <Badge tone={tone as any}>{count}/{cap}</Badge>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Search */}
-            <div className="mt-3 flex items-center gap-2">
-              <input
-                className="flex-1 border rounded px-3 py-2 text-sm bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-700"
-                placeholder={`Search ${tab.toLowerCase()} moves…`}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <Common.Button variant="ghost" size="sm" onClick={() => randomizeCategory(tab)}>
-                Randomize {tab}
-              </Common.Button>
-            </div>
-
-            {/* Move list */}
-            <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">
-              {filtered.map((mv) => {
-                const m = meta[mv.id] || {};
-                const picked = selectedSet.has(mv.id);
-                return (
-                  <div
-                    key={mv.id}
-                    className={`flex items-center gap-2 border rounded px-2 py-1 text-xs ${
-                      picked
-                        ? "bg-indigo-50 border-indigo-300 dark:bg-indigo-900/20 dark:border-indigo-800"
-                        : "border-gray-200 dark:border-gray-800"
-                    }`}
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="truncate font-medium">
-                        {mv.name} {m.requiredLevel ? <span className="opacity-60">• Lv {m.requiredLevel}</span> : null}
-                      </div>
-                      <div className="opacity-60">
-                        {mv.category} • DMG {mv.baseDamage ?? 0} • HIT {Math.round((mv.baseHit ?? 0) * 100)}%
-                        {normalizeCat(mv.category) === "DEFENSE" ? <> • BLK {Math.round((mv.baseBlock ?? 0) * 100)}%</> : null}
-                      </div>
-                    </div>
-                    {picked ? (
-                      <Common.Button size="sm" variant="ghost" onClick={() => removeMoveFromLoadout(mv.id)}>
-                        Remove
-                      </Common.Button>
-                    ) : (
-                      <Common.Button
-                        size="sm"
-                        onClick={() => addMoveToLoadout(mv)}
-                        disabled={
-                          (normalizeCat(mv.category) === "ATTACK" && attackIds.length >= CAPS.ATTACK) ||
-                          (normalizeCat(mv.category) === "DEFENSE" && defenseIds.length >= CAPS.DEFENSE) ||
-                          (normalizeCat(mv.category) === "FINISHER" && finisherIds.length >= CAPS.FINISHER) ||
-                          (normalizeCat(mv.category) === "UTILITY" && utilityIds.length >= CAPS.UTILITY)
-                        }
-                      >
-                        Add
-                      </Common.Button>
-                    )}
-                  </div>
-                );
-              })}
-              {filtered.length === 0 && (
-                <div className="text-sm text-gray-500 p-3 border rounded">
-                  No moves found. Try clearing the search or switch tabs.
-                </div>
-              )}
-            </div>
-
-            {/* Selected summary */}
-            <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-              {[
-                ["Selected Attack", attackIds],
-                ["Selected Defense", defenseIds],
-                ["Selected Finisher", finisherIds],
-                ["Selected Utility", utilityIds],
-              ].map(([label, list]) => (
-                <div key={label as string}>
-                  <div className="mb-2 text-xs font-semibold text-gray-500 uppercase">{label}</div>
-                  <div className="flex flex-col gap-1">
-                    {safeArr(list as string[]).map((mid) => {
-                      const mv = moves.find((m) => m.id === mid);
-                      return mv ? (
-                        <div key={mid} className="flex items-center justify-between text-xs border rounded px-2 py-1">
-                          <span className="truncate">{mv.name}</span>
-                          <button className="text-rose-600" onClick={() => removeMoveFromLoadout(mid)}>
-                            Remove
-                          </button>
-                        </div>
-                      ) : null;
-                    })}
-                    {safeArr(list as string[]).length === 0 && <div className="text-xs text-gray-500">None</div>}
-                  </div>
-                </div>
-              ))}
+            <div className="mt-3 text-sm text-gray-500">
+                Move loadout editing is temporarily disabled.
             </div>
           </Common.Card>
         </div>

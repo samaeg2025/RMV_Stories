@@ -1,6 +1,7 @@
 // rmv-stories/pages/characters/CharacterDetailsPage.tsx
-import React, { useMemo } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import * as T from "../../types";
 import * as Common from "../../components/common";
 import { useData } from "../../contexts/DataContext";
 import NotFoundPage from "../common/NotFoundPage";
@@ -28,10 +29,24 @@ const StatChip: React.FC<{ label: string; value: string | number; tone?: "defaul
 const CharacterDetailsPage: React.FC = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { characters } = useData();
+  const { getCharacter } = useData();
+  const [character, setCharacter] = useState<T.Character | null | undefined>(undefined);
+  const [loading, setLoading] = useState(true);
 
-  const character = useMemo(() => characters.find((c) => c.id === id), [characters, id]);
+  useEffect(() => {
+    if (id) {
+      setLoading(true);
+      getCharacter(id).then((c) => {
+        setCharacter(c);
+        setLoading(false);
+      });
+    } else {
+        setCharacter(null);
+        setLoading(false);
+    }
+  }, [id, getCharacter]);
 
+  if (loading) return <div className="p-8 text-center">Loading...</div>;
   if (!character) return <NotFoundPage message="Character not found." />;
 
   return (

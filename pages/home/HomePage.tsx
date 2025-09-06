@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useData } from '../../contexts/DataContext';
 import { StoryCard } from '../stories/components/StoryCard';
@@ -6,12 +6,17 @@ import * as Icon from '../../components/Icons';
 import * as Common from '../../components/common';
 
 const HomePage: React.FC = () => {
-    const { stories, searchTerm } = useData();
+    const { stories, ready } = useData();
+    const [searchTerm, setSearchTerm] = useState("");
     
     const filteredStories = useMemo(() => 
         stories.filter(story => 
             story.title.toLowerCase().includes(searchTerm.toLowerCase())
         ), [stories, searchTerm]);
+
+    if (!ready) {
+        return <div className="p-8 text-center">Loading...</div>;
+    }
 
     return (
         <div className="p-8">

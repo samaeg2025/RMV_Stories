@@ -1,27 +1,28 @@
-import React from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useParams, Link } from 'react-router-dom';
 import { useData } from '../../contexts/DataContext';
 import * as T from '../../types';
-import { CommentsSection } from '../../components/CommentsSection';
 import NotFoundPage from '../common/NotFoundPage';
 
 const StoryDetailPage = () => {
     const { id } = useParams();
-    const navigate = useNavigate();
-    const { stories, characters, updateStory } = useData();
-    const story = stories.find(s => s.id === id);
+    const { getStory, characters } = useData();
+    const [story, setStory] = useState<any>(null);
+    const [loading, setLoading] = useState(true);
 
-    const handleAddComment = (text: string) => {
-        if (!story) return;
-        const newComment: T.Comment = {
-            id: Date.now().toString(),
-            author: "User", // Or some user system if implemented
-            text,
-            createdAt: new Date().toISOString()
-        };
-        updateStory({ ...story, comments: [...story.comments, newComment] });
-    };
+    useEffect(() => {
+        if (id) {
+            getStory(id).then(s => {
+                setStory(s);
+                setLoading(false);
+            });
+        } else {
+            setLoading(false);
+        }
+    }, [id, getStory]);
 
+
+    if (loading) return <div className="p-8 text-center">Loading...</div>;
     if (!story) return <NotFoundPage message="Story not found." />;
 
     const storyCharacters = characters.filter(c => story.characterIds.includes(c.id));
@@ -63,7 +64,6 @@ const StoryDetailPage = () => {
                 </div>
             </div>
 
-            <CommentsSection comments={story.comments} onAddComment={handleAddComment} />
         </div>
     );
 };

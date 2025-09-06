@@ -3,6 +3,7 @@ import React, { useMemo, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import * as T from "../../types";
 import { useData } from "../../contexts/DataContext";
+import { listCommentsByMatchId, upsertComment, deleteCommentById } from "../../services/db/repository";
 import * as Common from "../../components/common";
 import NotFoundPage from "../common/NotFoundPage";
 import CharacterGalleryCard from "../../components/characters/CharacterGalleryCard";
@@ -110,6 +111,17 @@ const MatchViewPage: React.FC = () => {
   const [storyEditing, setStoryEditing] = useState(false);
   const [storyDraft, setStoryDraft] = useState(match.story || "");
   const [isGeneratingStory, setIsGeneratingStory] = useState(false);
+  const [comments, setComments] = useState<T.Comment[]>([]);
+
+  React.useEffect(() => {
+    if (match) {
+      const loadComments = async () => {
+        const cs = await listCommentsByMatchId(match.id);
+        setComments(cs);
+      };
+      loadComments();
+    }
+  }, [match]);
 
   // Engine
   const engine = useTurnEngine(match, wrestlers, {
@@ -293,19 +305,16 @@ const MatchViewPage: React.FC = () => {
   };
 
   const addComment = async () => {
-    const newC: LocalComment = {
+    const newC: T.Comment = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      authorType: cAuthor === "narrator" ? "narrator" : "character",
-      authorId: cAuthor === "narrator" ? undefined : cAuthor,
-      authorName:
-        cAuthor === "narrator" ? "Narrator" : wrestlers.find((w) => w.id === cAuthor)?.nameEn || "Unknown",
+      matchId: match.id,
+      author: cAuthor,
       text: cText.trim(),
       image: cImage,
       createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
     };
-    const next = { ...match, comments: [...(match.comments || []), newC], updatedAt: new Date().toISOString() };
-    await updateMatch(next);
+    await upsertComment(newC);
+    setComments([...comments, newC]);
     setCText("");
     setCImage(undefined);
   };
@@ -326,17 +335,20 @@ const MatchViewPage: React.FC = () => {
   };
   const saveEditComment = async () => {
     if (!editingId) return;
-    const list = (match.comments || []).map((c: any) =>
-      c.id === editingId ? { ...c, text: editText, image: editImage, updatedAt: new Date().toISOString() } : c
-    );
-    await updateMatch({ ...match, comments: list, updatedAt: new Date().toISOString() });
+    const comment = comments.find((c) => c.id === editingId);
+    if (!comment) return;
+
+    const updatedComment = { ...comment, text: editText, image: editImage };
+    await upsertComment(updatedComment);
+
+    setComments(comments.map((c) => (c.id === editingId ? updatedComment : c)));
     setEditingId(null);
     setEditText("");
     setEditImage(undefined);
   };
-  const deleteComment = async (cid: string) => {
-    const list = (match.comments || []).filter((c: any) => c.id !== cid);
-    await updateMatch({ ...match, comments: list, updatedAt: new Date().toISOString() });
+  const deleteComment = async (cid:string) => {
+    await deleteCommentById(cid);
+    setComments(comments.filter((c) => c.id !== cid));
   };
 
   /* ---------- Story: AI + Manual ---------- */
@@ -608,26 +620,24 @@ const MatchViewPage: React.FC = () => {
 
             {/* Existing comments */}
             <div className="space-y-3">
-              {(match.comments || []).length === 0 && (
+              {comments.length === 0 && (
                 <div className="text-sm text-gray-500">No comments yet. Be the first!</div>
               )}
-              {(match.comments || []).map((c: any) => {
-                const narrator = c.authorType === "narrator";
-                const authorId = c.authorId as string | undefined;
-                const authorName =
-                  c.authorName ||
-                  (authorId ? wrestlers.find((w) => w.id === authorId)?.nameEn : narrator ? "Narrator" : "User") ||
-                  "User";
+              {comments.map((c: T.Comment) => {
+                const narrator = c.author === "narrator";
+                const authorName = narrator
+                  ? "Narrator"
+                  : wrestlers.find((w) => w.id === c.author)?.nameEn || "User";
                 const cls = narrator ? "bg-amber-50 dark:bg-amber-900/10" : "bg-white dark:bg-gray-900";
                 return (
                   <div key={c.id} className={`border rounded p-3 ${cls} border-gray-200 dark:border-gray-800`}>
                     <div className="flex items-start gap-3">
-                      {avatarFor(narrator ? "narrator" : authorId || "narrator")}
+                      {avatarFor(c.author)}
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between">
                           <div className="text-sm font-semibold">{authorName}</div>
                           <div className="text-xs text-gray-500">
-                            {new Date(c.updatedAt || c.createdAt).toLocaleString()}
+                            {new Date(c.createdAt).toLocaleString()}
                           </div>
                         </div>
 

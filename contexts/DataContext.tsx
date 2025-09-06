@@ -7,21 +7,7 @@ import React, {
   ReactNode,
 } from "react";
 import * as T from "../types";
-import {
-  initRepository,
-  ensureSeedMoves,
-  listCharacters,
-  upsertCharacter as repoUpsertCharacter,
-  deleteCharacterById as repoDeleteCharacter,
-  listMoves,
-  upsertMove as repoUpsertMove,
-  deleteMoveById as repoDeleteMove,
-  listMatches,
-  upsertMatch as repoUpsertMatch,
-  deleteMatchById as repoDeleteMatch,
-  getSetting,
-  setSetting as repoSetSetting,
-} from "../services/db/repository";
+import { apiService } from '../services/apiService';
 
 type Nullable<T> = T | null;
 
@@ -30,21 +16,16 @@ type DataContextValue = {
   error: string | null;
 
   characters: T.Character[];
-  moves: T.Move[];
   matches: T.Match[];
   settings: any;
 
-  getCharacter: (id: string) => T.Character | undefined;
-  getMove: (id: string) => T.Move | undefined;
-  getMatch: (id: string) => T.Match | undefined;
+  getCharacter: (id: string) => Promise<T.Character | undefined>;
+  getMatch: (id: string) => Promise<T.Match | undefined>;
+  getStory: (id: string) => Promise<any | undefined>;
 
   addCharacter: (c: T.Character) => Promise<T.Character>;
   updateCharacter: (c: T.Character) => Promise<T.Character>;
   deleteCharacter: (id: string) => Promise<void>;
-
-  addMove: (m: T.Move) => Promise<T.Move>;
-  updateMove: (m: T.Move) => Promise<T.Move>;
-  deleteMove: (id: string) => Promise<void>;
 
   addMatch: (m: T.Match) => Promise<T.Match>;
   updateMatch: (m: T.Match) => Promise<T.Match>;
@@ -61,14 +42,11 @@ const DEFAULT_SETTINGS = {
   moveMeta: {},
 };
 
-const newId = () => `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-
 export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [characters, setCharacters] = useState<T.Character[]>([]);
-  const [moves, setMoves] = useState<T.Move[]>([]);
   const [matches, setMatches] = useState<T.Match[]>([]);
   const [settings, setSettingsState] = useState<any>(DEFAULT_SETTINGS);
 
@@ -77,24 +55,20 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     (async () => {
       try {
         setError(null);
-        await initRepository();
-        await ensureSeedMoves();
-        const [cs, ms, mt, kv] = await Promise.all([
-          listCharacters(),
-          listMoves(),
-          listMatches(),
-          getSetting("appSettings"),
+        const [cs, mt, kv] = await Promise.all([
+          apiService.listCharacters(),
+          apiService.listMatches(),
+          apiService.getSettings(),
         ]);
         if (!mounted) return;
         setCharacters(cs);
-        setMoves(ms);
         setMatches(mt);
         setSettingsState(kv ?? DEFAULT_SETTINGS);
         setReady(true);
       } catch (e: any) {
         console.error("[DataProvider:init] error", e);
         if (mounted) {
-          setError(e?.message || "Failed to load database.");
+          setError(e?.message || "Failed to load data from server.");
           setReady(true);
         }
       }
@@ -104,125 +78,76 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
   }, []);
 
-  const getCharacter = (id: string) => characters.find((c) => c.id === id);
-  const getMove = (id: string) => moves.find((m) => m.id === id);
-  const getMatch = (id: string) => matches.find((m) => m.id === id);
+  const getCharacter = async (id: string) => {
+    const existing = characters.find((c) => c.id === id);
+    if (existing) return existing;
+    const fetched = await apiService.getCharacter(id);
+    if (fetched) setCharacters((prev) => [...prev, fetched]);
+    return fetched;
+  };
+  const getMatch = async (id: string) => {
+    const existing = matches.find((m) => m.id === id);
+    if (existing) return existing;
+    const fetched = await apiService.getMatch(id);
+    if (fetched) setMatches((prev) => [...prev, fetched]);
+    return fetched;
+  };
+  const getStory = async (id: string) => {
+    // Stories are not stored in state, so we always fetch.
+    return apiService.getStory(id);
+  };
 
   // ---- characters ----
   const addCharacter = async (c: T.Character) => {
-    const now = new Date().toISOString();
-    const payload: T.Character = {
-      id: c.id || newId(),
-      nameEn: c.nameEn || "New Wrestler",
-      nameAr: (c as any).nameAr,
-      money: (c as any).money ?? 0,
-      power: c.power ?? 50,
-      defaultImage: c.defaultImage || "",
-      images: c.images || [],
-      loadout: c.loadout || { attackIds: [], defenseIds: [], finisherIds: [], utilityIds: [] },
-      matchesWon: c.matchesWon ?? 0,
-      matchesLost: c.matchesLost ?? 0,
-      createdAt: c.createdAt || now,
-      updatedAt: now,
-    };
-    await repoUpsertCharacter(payload);
-    setCharacters((prev) => [...prev, payload]);
-    return payload;
+    const newCharacter = await apiService.createCharacter(c);
+    setCharacters((prev) => [...prev, newCharacter]);
+    return newCharacter;
   };
 
   const updateCharacter = async (c: T.Character) => {
-    const payload: T.Character = {
-      ...c,
-      updatedAt: new Date().toISOString(),
-    };
-    await repoUpsertCharacter(payload);
-    setCharacters((prev) => prev.map((x) => (x.id === c.id ? payload : x)));
-    return payload;
+    const updatedCharacter = await apiService.updateCharacter(c.id, c);
+    setCharacters((prev) => prev.map((x) => (x.id === c.id ? updatedCharacter : x)));
+    return updatedCharacter;
   };
 
   const deleteCharacter = async (id: string) => {
-    await repoDeleteCharacter(id);
+    await apiService.deleteCharacter(id);
     setCharacters((prev) => prev.filter((x) => x.id !== id));
-  };
-
-  // ---- moves ----
-  const addMove = async (m: T.Move) => {
-    const payload: T.Move = {
-      ...m,
-      id: m.id || newId(),
-    };
-    await repoUpsertMove(payload);
-    setMoves((prev) => [...prev, payload]);
-    return payload;
-  };
-
-  const updateMove = async (m: T.Move) => {
-    const payload: T.Move = { ...m };
-    await repoUpsertMove(payload);
-    setMoves((prev) => prev.map((x) => (x.id === m.id ? payload : x)));
-    return payload;
-  };
-
-  const deleteMove = async (id: string) => {
-    await repoDeleteMove(id);
-    setMoves((prev) => prev.filter((x) => x.id !== id));
   };
 
   // ---- matches ----
   const addMatch = async (m: T.Match) => {
-    const now = new Date().toISOString();
-    const payload: T.Match = {
-      id: m.id || newId(), // Generate unique ID for new matches
-      name: m.name || "New Match",
-      type: m.type || "Exhibition",
-      wrestlerIds: m.wrestlerIds || [],
-      winnerId: m.winnerId,
-      gameMode: m.gameMode || "EXHIBITION",
-      difficulty: m.difficulty || "normal",
-      control: m.control || {},
-      rules: m.rules || ({} as T.Rules),
-      log: m.log || [],
-      comments: m.comments || [],
-      story: m.story || "",
-      createdAt: m.createdAt || now,
-      updatedAt: now,
-      status: m.status || "active",
-    };
-    await repoUpsertMatch(payload);
-    // prepend the newest matches at the start of the matches array
-    setMatches((prev) => [payload, ...prev.filter((x) => x.id !== payload.id)]);
-    return payload;
+    const newMatch = await apiService.createMatch(m);
+    setMatches((prev) => [newMatch, ...prev]);
+    return newMatch;
   };
 
   const updateMatch = async (m: T.Match) => {
-    const payload: T.Match = { ...m, updatedAt: new Date().toISOString() };
-    await repoUpsertMatch(payload);
-    setMatches((prev) => prev.map((x) => (x.id === m.id ? payload : x)));
-    return payload;
+    const updatedMatch = await apiService.updateMatch(m.id, m);
+    setMatches((prev) => prev.map((x) => (x.id === m.id ? updatedMatch : x)));
+    return updatedMatch;
   };
 
   const deleteMatch = async (id: string) => {
-    await repoDeleteMatch(id);
+    await apiService.deleteMatch(id);
     setMatches((prev) => prev.filter((x) => x.id !== id));
   };
 
   // ---- settings ----
   const setSettings = async (v: any) => {
-    await repoSetSetting("appSettings", v);
+    await apiService.updateSettings(v);
     setSettingsState(v);
   };
 
   // ---- utilities ----
   const refreshAll = async () => {
     try {
-      const [cs, ms, mt, kv] = await Promise.all([
-        listCharacters(),
-        listMoves(),
-        listMatches(),
-        getSetting("appSettings"),
+      const [cs, mt, kv] = await Promise.all([
+        apiService.listCharacters(),
+        apiService.listMatches(),
+        apiService.getSettings(),
       ]);
       setCharacters(cs);
-      setMoves(ms);
       setMatches(mt);
       setSettingsState(kv ?? DEFAULT_SETTINGS);
     } catch (e: any) {
@@ -237,21 +162,15 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       error,
 
       characters,
-      moves,
       matches,
       settings,
 
       getCharacter,
-      getMove,
       getMatch,
 
       addCharacter,
       updateCharacter,
       deleteCharacter,
-
-      addMove,
-      updateMove,
-      deleteMove,
 
       addMatch,
       updateMatch,
@@ -265,7 +184,6 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       ready,
       error,
       characters,
-      moves,
       matches,
       settings,
     ]

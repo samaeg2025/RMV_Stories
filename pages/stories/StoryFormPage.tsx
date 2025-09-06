@@ -17,21 +17,51 @@ const fileToBase64 = (file: File): Promise<string> => {
 const StoryFormPage = () => {
     const { id } = useParams();
     const navigate = useNavigate();
-    const { stories, characters, addStory, updateStory, settings } = useData();
+    const { getStory, characters, addStory, updateStory, settings } = useData();
+    const [isEditing, setIsEditing] = useState(false);
+    const [storyToEdit, setStoryToEdit] = useState<any>(null);
+    const [loading, setLoading] = useState(true);
 
-    const isEditing = !!id;
-    const storyToEdit = isEditing ? stories.find(s => s.id === id) : null;
+    useEffect(() => {
+        if (id) {
+            setIsEditing(true);
+            getStory(id).then(s => {
+                setStoryToEdit(s);
+                setLoading(false);
+            });
+        } else {
+            setLoading(false);
+        }
+    }, [id, getStory]);
 
-    const [title, setTitle] = useState(storyToEdit?.title || '');
-    const [language, setLanguage] = useState<T.Story['language']>(storyToEdit?.language || 'English');
-    const [creationMethod, setCreationMethod] = useState<T.Story['creationMethod']>(storyToEdit?.creationMethod || 'Manual');
-    const [characterIds, setCharacterIds] = useState<string[]>(storyToEdit?.characterIds || []);
-    const [genre, setGenre] = useState(storyToEdit?.genre || '');
-    const [defaultImage, setDefaultImage] = useState(storyToEdit?.defaultImage || '');
-    const [additionalImages, setAdditionalImages] = useState<string[]>(storyToEdit?.additionalImages || []);
-    const [content, setContent] = useState(storyToEdit?.content || '');
-    const [aiInstructions, setAiInstructions] = useState(storyToEdit?.aiInstructions || '');
+    const [title, setTitle] = useState('');
+    const [language, setLanguage] = useState<T.Story['language']>('English');
+    const [creationMethod, setCreationMethod] = useState<T.Story['creationMethod']>('Manual');
+    const [characterIds, setCharacterIds] = useState<string[]>([]);
+    const [genre, setGenre] = useState('');
+    const [defaultImage, setDefaultImage] = useState('');
+    const [additionalImages, setAdditionalImages] = useState<string[]>([]);
+    const [content, setContent] = useState('');
+    const [aiInstructions, setAiInstructions] = useState('');
     const [isGenerating, setIsGenerating] = useState(false);
+
+    useEffect(() => {
+        if (storyToEdit) {
+            setTitle(storyToEdit.title || '');
+            setLanguage(storyToEdit.language || 'English');
+            setCreationMethod(storyToEdit.creationMethod || 'Manual');
+            setCharacterIds(storyToEdit.characterIds || []);
+            setGenre(storyToEdit.genre || '');
+            setDefaultImage(storyToEdit.defaultImage || '');
+            setAdditionalImages(storyToEdit.additionalImages || []);
+            setContent(storyToEdit.content || '');
+            setAiInstructions(storyToEdit.aiInstructions || '');
+        }
+    }, [storyToEdit]);
+
+    if (loading) {
+        return <div className="p-8 text-center">Loading...</div>;
+    }
 
     const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'default' | 'additional') => {
         if (e.target.files) {

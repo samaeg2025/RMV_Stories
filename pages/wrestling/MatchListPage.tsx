@@ -1,15 +1,20 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useData } from '../../contexts/DataContext';
 import { MatchCard } from './components/MatchCard';
 
 const MatchListPage: React.FC = () => {
-    const { matches, searchTerm } = useData();
+    const { matches, ready } = useData();
+    const [searchTerm, setSearchTerm] = useState("");
 
     const filteredMatches = useMemo(() => 
         matches.filter(match => 
             match.name.toLowerCase().includes(searchTerm.toLowerCase())
         ).sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
     [matches, searchTerm]);
+
+    if (!ready) {
+        return <div className="p-8 text-center">Loading...</div>;
+    }
 
     return (
         <>
